@@ -4,7 +4,8 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import crypto from 'node:crypto';
 import argon2 from 'argon2';
-import { Pool } from 'pg';
+import pg from 'pg';
+const { Pool } = pg;
 import { validateExpense, csv, isMonth, monthRange, validateFilter } from './validation.js';
 
 const url = process.env.DATABASE_URL || '';
@@ -45,4 +46,4 @@ app.post('/api/expenses',auth,(req,res)=>save(req,res)); app.patch('/api/expense
 app.delete('/api/expenses/:id',auth,async(req,res)=>{const r=await pool.query('DELETE FROM expenses WHERE id=$1 AND user_id=$2',[req.params.id,(req as any).user.id]);if(!r.rowCount)return fail(res,404,'EXPENSE_NOT_FOUND','Pengeluaran tidak ditemukan');res.status(204).end();});
 app.get('/api/expenses/summary',auth,async(req,res)=>{const m=req.query.month;if(!isMonth(m))return fail(res,400,'VALIDATION_ERROR','Data tidak valid',{month:'Bulan tidak valid'});const [from,to]=monthRange(m);const r=await pool.query("SELECT coalesce(sum(amount),0)::text \"totalAmount\",count(*)::int FROM expenses WHERE user_id=$1 AND expense_date >= $2 AND expense_date < $3",[(req as any).user.id,from,to]);res.json({month:m,totalAmount:r.rows[0].totalAmount,count:r.rows[0].count});});
 app.get('/api/expenses/export.csv',auth,async(req,res)=>{const {w,p}=filter(req.query);p.push((req as any).user.id);const rows=await pool.query(`SELECT e.expense_date,c.name,e.description,e.amount::text FROM expenses e JOIN categories c ON c.id=e.category_id WHERE e.user_id=$${p.length}${w?' AND '+w:''} ORDER BY e.expense_date`,p);res.type('text/csv').attachment(`pengeluaran-${new Date().toISOString().slice(0,10)}.csv`).send(['tanggal,kategori,deskripsi,nominal',...rows.rows.map(x=>[x.expense_date,x.name,x.description,x.amount].map(csv).join(','))].join('\n'));});
-app.use((_e:any,_req:any,res:any)=>fail(res,500,'INTERNAL_ERROR','Terjadi kesalahan internal')); export default app;
+app.use((_e:any,_req:any,res:any,_next:any)=>fail(res,500,'INTERNAL_ERROR','Terjadi kesalahan internal')); export default app;
